@@ -1,0 +1,902 @@
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+  Header, AlignmentType, HeadingLevel, BorderStyle, WidthType, ShadingType,
+  VerticalAlign, PageNumber, PageBreak, LevelFormat, TableOfContents
+} = require('docx');
+const fs = require('fs');
+
+const COLORS = {
+  dark: '1A1410',
+  ocean: '1A5C8A',
+  forest: '1C6648',
+  sun: 'A05C10',
+  coral: 'B03030',
+  plum: '4A3898',
+  bg: 'F2EDE6',
+  lightBlue: 'D0EAF8',
+  lightGreen: 'C5F0DC',
+  lightAmber: 'FAE8C0',
+  lightPlum: 'ECEAF8',
+  lightGray: 'F5F5F5',
+  midGray: 'E0E0E0',
+  textGray: '666666',
+};
+
+const W = 9360; // content width in DXA (US Letter, 1" margins)
+
+function h1(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    spacing: { before: 480, after: 200 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 8, color: COLORS.dark } },
+    children: [new TextRun({ text, bold: true, size: 32, font: 'Arial', color: COLORS.dark })]
+  });
+}
+
+function h2(text, color = COLORS.ocean) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_2,
+    spacing: { before: 360, after: 160 },
+    children: [new TextRun({ text, bold: true, size: 26, font: 'Arial', color })]
+  });
+}
+
+function h3(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_3,
+    spacing: { before: 240, after: 120 },
+    children: [new TextRun({ text, bold: true, size: 22, font: 'Arial', color: COLORS.dark })]
+  });
+}
+
+function p(text, opts = {}) {
+  return new Paragraph({
+    spacing: { after: 160 },
+    children: [new TextRun({ text, size: 22, font: 'Arial', color: COLORS.dark, ...opts })]
+  });
+}
+
+function pSmall(text, color = COLORS.textGray) {
+  return new Paragraph({
+    spacing: { after: 100 },
+    children: [new TextRun({ text, size: 18, font: 'Arial', color })]
+  });
+}
+
+function bullet(text, level = 0, bold = false) {
+  return new Paragraph({
+    numbering: { reference: 'bullets', level },
+    spacing: { after: 100 },
+    children: [new TextRun({ text, size: 21, font: 'Arial', bold, color: COLORS.dark })]
+  });
+}
+
+function numbered(text, level = 0) {
+  return new Paragraph({
+    numbering: { reference: 'numbers', level },
+    spacing: { after: 100 },
+    children: [new TextRun({ text, size: 21, font: 'Arial', color: COLORS.dark })]
+  });
+}
+
+function spacer(size = 120) {
+  return new Paragraph({ spacing: { after: size }, children: [] });
+}
+
+function pageBreak() {
+  return new Paragraph({ children: [new PageBreak()] });
+}
+
+const border1 = { style: BorderStyle.SINGLE, size: 1, color: 'CCCCCC' };
+const borders = { top: border1, bottom: border1, left: border1, right: border1 };
+const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+
+function cell(children, opts = {}) {
+  return new TableCell({
+    borders: opts.borderless ? noBorders : borders,
+    width: opts.width ? { size: opts.width, type: WidthType.DXA } : undefined,
+    shading: opts.fill ? { fill: opts.fill, type: ShadingType.CLEAR } : undefined,
+    verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 100, bottom: 100, left: 140, right: 140 },
+    children: Array.isArray(children) ? children : [new Paragraph({
+      children: [new TextRun({
+        text: children,
+        size: opts.small ? 18 : 20,
+        font: 'Arial',
+        bold: opts.bold || false,
+        color: opts.color || COLORS.dark,
+        italics: opts.italic || false
+      })]
+    })]
+  });
+}
+
+function headerCell(text, fill = COLORS.dark, color = 'FFFFFF', width) {
+  return new TableCell({
+    borders,
+    shading: { fill, type: ShadingType.CLEAR },
+    verticalAlign: VerticalAlign.CENTER,
+    margins: { top: 100, bottom: 100, left: 140, right: 140 },
+    width: width ? { size: width, type: WidthType.DXA } : undefined,
+    children: [new Paragraph({
+      children: [new TextRun({ text, bold: true, size: 20, font: 'Arial', color })]
+    })]
+  });
+}
+
+// ─── COVER PAGE ───────────────────────────────────────────────────────────────
+const coverChildren = [
+  spacer(2400),
+  new Paragraph({
+    alignment: AlignmentType.LEFT,
+    children: [new TextRun({ text: 'FOND JE PARS TU PARS IL PART', size: 20, font: 'Arial', color: COLORS.textGray, bold: true, allCaps: true })]
+  }),
+  spacer(80),
+  new Paragraph({
+    alignment: AlignmentType.LEFT,
+    children: [new TextRun({ text: 'Cahier des charges technique', size: 56, font: 'Arial', bold: true, color: COLORS.dark })]
+  }),
+  spacer(60),
+  new Paragraph({
+    alignment: AlignmentType.LEFT,
+    border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: COLORS.forest } },
+    children: [new TextRun({ text: 'Dashboard d\'analyse d\'impact — Pipeline de données & Metabase', size: 32, font: 'Arial', color: COLORS.forest, bold: true })]
+  }),
+  spacer(200),
+  new Paragraph({
+    alignment: AlignmentType.LEFT,
+    children: [new TextRun({ text: 'Mission freelance · Version 1.0 · Mai 2025', size: 22, font: 'Arial', color: COLORS.textGray })]
+  }),
+  spacer(600),
+  // Stack badges
+  new Paragraph({
+    alignment: AlignmentType.LEFT,
+    children: [
+      new TextRun({ text: '  Google Forms  ', size: 20, font: 'Arial', color: COLORS.ocean, bold: true }),
+      new TextRun({ text: '  →  ', size: 20, font: 'Arial', color: COLORS.textGray }),
+      new TextRun({ text: '  Google Sheets (SDL/NOSDL)  ', size: 20, font: 'Arial', color: COLORS.forest, bold: true }),
+      new TextRun({ text: '  →  ', size: 20, font: 'Arial', color: COLORS.textGray }),
+      new TextRun({ text: '  Metabase (self-hosted)  ', size: 20, font: 'Arial', color: COLORS.sun, bold: true }),
+    ]
+  }),
+  spacer(200),
+  pSmall('Ce document constitue la spécification technique complète de la mission. La maquette HTML fournie en annexe fait référence pour le rendu visuel. En cas de divergence, ce cahier des charges prime.'),
+];
+
+// ─── SECTION 1 — CONTEXTE ────────────────────────────────────────────────────
+const s1 = [
+  pageBreak(),
+  h1('1. Contexte & objectif de la mission'),
+  p('Le Fond Je Pars Tu Pars Il Part (JPTPP) organise des départs solidaires en vacances pour des familles et groupes en situation de précarité. Chaque année, plusieurs centaines de bénéficiaires répondent à deux questionnaires d\'évaluation : un questionnaire à chaud (immédiatement après le séjour) et un questionnaire à 6 mois (pour mesurer les effets durables). Un troisième questionnaire est adressé aux associations partenaires.'),
+  p('Ces données restent actuellement dans des tableurs non exploités et non harmonisés. L\'objectif de cette mission est de construire :'),
+  bullet('Un pipeline de données robuste, documenté et maintenable par l\'équipe sans compétences techniques.'),
+  bullet('Un dashboard interactif permettant à l\'équipe de piloter l\'impact du dispositif et de le restituer à des financeurs.'),
+  spacer(),
+  h2('Contrainte principale'),
+  p('L\'équipe JPTPP doit pouvoir modifier un graphique, ajouter un indicateur ou changer un filtre sans faire appel au développeur. Ce critère est non négociable et conditionne le choix de chaque composant de la stack.'),
+];
+
+// ─── SECTION 2 — STACK ───────────────────────────────────────────────────────
+const s2 = [
+  pageBreak(),
+  h1('2. Stack technique retenue'),
+  p('La stack ci-dessous a été sélectionnée pour sa maintenabilité par une équipe non technique. Toute alternative proposée par le développeur doit démontrer qu\'elle satisfait le même critère d\'autonomie de l\'équipe.'),
+  spacer(100),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [1800, 2400, 2400, 2760],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Couche', COLORS.dark, 'FFFFFF', 1800),
+        headerCell('Outil retenu', COLORS.dark, 'FFFFFF', 2400),
+        headerCell('Rôle', COLORS.dark, 'FFFFFF', 2400),
+        headerCell('Critère clé', COLORS.dark, 'FFFFFF', 2760),
+      ]}),
+      new TableRow({ children: [
+        cell('Collecte', { fill: COLORS.lightBlue, bold: true }),
+        cell('Google Forms (existant)', {}),
+        cell('3 formulaires : à chaud famille, à chaud groupe, 6 mois famille, 6 mois groupe, associations partenaires', { small: true }),
+        cell('Pas de migration, les Forms sont déjà en production', { small: true }),
+      ]}),
+      new TableRow({ children: [
+        cell('Stockage brut (SDL)', { fill: COLORS.lightBlue, bold: true }),
+        cell('Google Sheets (existant)', {}),
+        cell('1 onglet par formulaire — mise à jour automatique — jamais modifié manuellement', { small: true }),
+        cell('Source de vérité unique — pas de saisie manuelle', { small: true }),
+      ]}),
+      new TableRow({ children: [
+        cell('Transformation (NOSDL)', { fill: COLORS.lightGreen, bold: true }),
+        cell('Google Sheets (formules)', {}),
+        cell('Nettoyage, rapprochement chaud/6 mois, variables calculées (calc_)', { small: true }),
+        cell('Formules uniquement — pas de script pour les transformations de base', { small: true }),
+      ]}),
+      new TableRow({ children: [
+        cell('Dashboard', { fill: COLORS.lightAmber, bold: true }),
+        cell('Metabase (self-hosted)', {}),
+        cell('8 onglets interactifs, filtres, graphiques, export', { small: true }),
+        cell('Interface no-code — l\'équipe modifie les graphes sans développeur', { small: true }),
+      ]}),
+      new TableRow({ children: [
+        cell('Hébergement', { fill: COLORS.lightAmber, bold: true }),
+        cell('À définir par le freelance', {}),
+        cell('Serveur pour Metabase self-hosted', { small: true }),
+        cell('Accessible sans VPN, chargement < 5 s, coût < 30 €/mois', { small: true }),
+      ]}),
+      new TableRow({ children: [
+        cell('Enrichissement IA (optionnel)', { fill: COLORS.lightPlum, bold: true }),
+        cell('Google Apps Script + API LLM (Claude ou OpenAI)', {}),
+        cell('Analyse des verbatims, extraction de scores structurés', { small: true }),
+        cell('Optionnel V1 — chiffrer séparément', { small: true }),
+      ]}),
+    ]
+  }),
+  spacer(200),
+  h2('Connexion Metabase ↔ Google Sheets'),
+  p('Metabase doit se connecter directement à la couche NOSDL du Google Sheets via le connecteur natif Google Sheets de Metabase (disponible en self-hosted). Le développeur doit valider que ce connecteur est fonctionnel dans l\'environnement d\'hébergement retenu avant de commencer la construction du dashboard.'),
+  bullet('Alternative acceptable : export CSV automatisé vers une base PostgreSQL légère (ex. Supabase free tier) si le connecteur Sheets montre des limitations de performance.'),
+  bullet('Dans tous les cas, la mise à jour des données dans le dashboard doit être automatique (pas d\'action manuelle de l\'équipe).'),
+];
+
+// ─── SECTION 3 — DONNÉES ─────────────────────────────────────────────────────
+const s3 = [
+  pageBreak(),
+  h1('3. Structure des données'),
+  h2('3.1 Couche SDL — sources brutes (lecture seule)'),
+  p('Le Google Sheets principal contient les onglets suivants, tous en lecture seule, alimentés automatiquement par les Google Forms correspondants :'),
+  spacer(100),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 2000, 4760],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Nom de l\'onglet', COLORS.dark, 'FFFFFF', 2600),
+        headerCell('Source Form', COLORS.dark, 'FFFFFF', 2000),
+        headerCell('Description', COLORS.dark, 'FFFFFF', 4760),
+      ]}),
+      new TableRow({ children: [cell('SDL_chaud_famille'), cell('Form retour famille'), cell('Réponses brutes questionnaire à chaud — familles et individus', { small: true })] }),
+      new TableRow({ children: [cell('SDL_6mois_famille'), cell('Form 6 mois famille'), cell('Réponses brutes questionnaire 6 mois — familles', { small: true })] }),
+      new TableRow({ children: [cell('SDL_chaud_groupe'), cell('Form retour groupe'), cell('Réponses brutes questionnaire à chaud — groupes (encadrants)', { small: true })] }),
+      new TableRow({ children: [cell('SDL_6mois_groupe'), cell('Form 6 mois groupe'), cell('Réponses brutes questionnaire 6 mois — groupes', { small: true })] }),
+      new TableRow({ children: [cell('SDL_asso'), cell('Form associations'), cell('Réponses brutes questionnaire associations partenaires', { small: true })] }),
+      new TableRow({ children: [cell('SDL_activite'), cell('Import manuel Excel'), cell('Copie du fichier de suivi activité (hébergeurs, séjours, statuts) — importée manuellement par l\'équipe', { small: true })] }),
+    ]
+  }),
+  spacer(160),
+  p('Règle absolue : ces onglets ne sont JAMAIS modifiés manuellement. Ils sont la source de vérité. Tout calcul et toute transformation se fait exclusivement dans la couche NOSDL.'),
+  spacer(),
+  h2('3.2 Couche NOSDL — données nettoyées et calculées'),
+  p('Un ou plusieurs onglets NOSDL sont construits par formules uniquement (VLOOKUP, INDEX/MATCH, IFERROR, etc.). Structure cible :'),
+  bullet('1 ligne = 1 bénéficiaire (famille OU groupe)'),
+  bullet('Rapprochement à chaud / 6 mois par colonne email (clé primaire de rapprochement)'),
+  bullet('Les colonnes sources conservent leur nom d\'origine'),
+  bullet('Les variables calculées sont systématiquement préfixées calc_'),
+  bullet('Les colonnes issues de la source "chaud" sont préfixées src_chaud_'),
+  bullet('Les colonnes issues de la source "6 mois" sont préfixées src_6m_'),
+  bullet('Les colonnes issues du questionnaire associations sont préfixées src_asso_'),
+  spacer(160),
+  h3('Variables calculées obligatoires'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 1400, 2200, 3160],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Nom variable', COLORS.dark, 'FFFFFF', 2600),
+        headerCell('Type', COLORS.dark, 'FFFFFF', 1400),
+        headerCell('Valeurs possibles', COLORS.dark, 'FFFFFF', 2200),
+        headerCell('Logique', COLORS.dark, 'FFFFFF', 3160),
+      ]}),
+      new TableRow({ children: [cell('calc_primo_partant'), cell('Booléen'), cell('OUI / NON'), cell('OUI si src_chaud_dernieres_vacances = "Jamais" ou > 10 ans', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_satisfaction_sejour'), cell('Numérique'), cell('1 – 10'), cell('Copie directe de la note globale du séjour (à chaud)', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_lieu'), cell('Numérique'), cell('1 – 4'), cell('Moyenne des 3 notes : logement, résidence/camping, destination', { small: true })] }),
+      new TableRow({ children: [cell('calc_aucune_difficulte'), cell('Booléen'), cell('OUI / NON'), cell('OUI si la réponse "Aucune difficulté" est cochée dans les difficultés rencontrées', { small: true })] }),
+      new TableRow({ children: [cell('calc_relations_ameliorees'), cell('Booléen'), cell('OUI / NON'), cell('OUI si réponse ≥ 3/3 à la question amélioration relations familiales (à chaud)', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_impact_global'), cell('Numérique'), cell('0 – 5'), cell('Nombre de bénéfices cochés parmi : repos, énergie, découverte, confiance, enfants', { small: true })] }),
+      new TableRow({ children: [cell('calc_csp_regroupee'), cell('Catégorielle'), cell('Actif / Sans emploi / Retraité / Étudiant / Autre'), cell('Regroupement des CSP détaillées en 5 grandes catégories', { small: true })] }),
+      new TableRow({ children: [cell('calc_nb_annees_sans_vacances'), cell('Numérique'), cell('0, 1, 2, 3, 4, 5, 10+'), cell('Encodage numérique de la question "dernières vacances à quand ?"', { small: true })] }),
+      new TableRow({ children: [cell('calc_type_beneficiaire'), cell('Catégorielle'), cell('FAMILLE / GROUPE'), cell('FAMILLE si ligne issue de SDL_chaud_famille, GROUPE si SDL_chaud_groupe', { small: true })] }),
+      new TableRow({ children: [cell('calc_annee'), cell('Numérique'), cell('2024, 2025…'), cell('Année extraite de la date de réponse au questionnaire à chaud', { small: true })] }),
+      new TableRow({ children: [cell('calc_saison'), cell('Catégorielle'), cell('Hiver / Été / Automne'), cell('Déduit du mois de la date de départ (Hiver: déc-fév, Été: juin-août, Automne: sept-nov)', { small: true })] }),
+      new TableRow({ children: [cell('calc_a_repondu_6mois'), cell('Booléen'), cell('OUI / NON'), cell('OUI si une ligne correspondante existe dans SDL_6mois (VLOOKUP par email non vide)', { small: true })] }),
+      new TableRow({ children: [cell('calc_taux_ouverture_6mois'), cell('Numérique (agrégé)'), cell('% dans Metabase'), cell('Calculé dans Metabase : nb OUI / nb total lignes', { small: true })] }),
+    ]
+  }),
+  spacer(160),
+  h3('Règles de rapprochement chaud / 6 mois'),
+  bullet('Clé de jointure : adresse email (src_chaud_email = src_6m_email)'),
+  bullet('Si un bénéficiaire n\'a pas répondu au questionnaire 6 mois, sa ligne NOSDL reste présente avec les colonnes src_6m_ à vide. Pas de suppression.'),
+  bullet('Si une adresse email est dupliquée dans SDL_chaud (doublon de saisie), signaler dans une colonne calc_doublon = OUI et conserver la ligne la plus récente.'),
+  bullet('Pour les groupes : le rapprochement chaud/6mois se fait sur le couple (email encadrant + date séjour) car un même encadrant peut avoir mené plusieurs groupes.'),
+  spacer(160),
+  h3('Documentation NOSDL obligatoire'),
+  p('Le freelance doit livrer un fichier de documentation (PDF ou feuille dédiée dans le Sheets) avec pour chaque variable : nom, onglet source, numéro de colonne source, formule appliquée, valeurs possibles, commentaire. Modèle :'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [1800, 1400, 1100, 2000, 1400, 1660],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Nom variable', COLORS.dark, 'FFFFFF', 1800),
+        headerCell('Onglet source', COLORS.dark, 'FFFFFF', 1400),
+        headerCell('Col. source', COLORS.dark, 'FFFFFF', 1100),
+        headerCell('Formule', COLORS.dark, 'FFFFFF', 2000),
+        headerCell('Valeurs', COLORS.dark, 'FFFFFF', 1400),
+        headerCell('Commentaire', COLORS.dark, 'FFFFFF', 1660),
+      ]}),
+      new TableRow({ children: [
+        cell('calc_primo_partant', { small: true }),
+        cell('SDL_chaud_famille', { small: true }),
+        cell('Col. H', { small: true }),
+        cell('=IF(H2="Jamais", "OUI", IF(H2="Plus de 10 ans", "OUI", "NON"))', { small: true }),
+        cell('OUI / NON', { small: true }),
+        cell('Basé sur Q. "dernières vacances"', { small: true }),
+      ]}),
+    ]
+  }),
+];
+
+// ─── SECTION 4 — DASHBOARD ───────────────────────────────────────────────────
+const s4 = [
+  pageBreak(),
+  h1('4. Dashboard Metabase — structure & spécifications'),
+  h2('4.0 Principes généraux & filtres globaux'),
+  p('Chaque onglet du dashboard comporte obligatoirement les filtres suivants, implémentés comme filtres Metabase natifs (pas de hack JavaScript) :'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2000, 2200, 2600, 2560],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Filtre', COLORS.dark, 'FFFFFF', 2000),
+        headerCell('Valeurs', COLORS.dark, 'FFFFFF', 2200),
+        headerCell('Défaut', COLORS.dark, 'FFFFFF', 2600),
+        headerCell('Variable NOSDL', COLORS.dark, 'FFFFFF', 2560),
+      ]}),
+      new TableRow({ children: [cell('Période / Année'), cell('2024, 2025, Au global'), cell('Année en cours'), cell('calc_annee')] }),
+      new TableRow({ children: [cell('Saison'), cell('Hiver, Été, Automne, Toutes'), cell('Toutes'), cell('calc_saison')] }),
+      new TableRow({ children: [cell('Type bénéficiaire'), cell('Familles, Groupes, Tous'), cell('Tous'), cell('calc_type_beneficiaire')] }),
+      new TableRow({ children: [cell('Comparaison N-1'), cell('Activer / Désactiver'), cell('Désactivé'), cell('calc_annee (overlay)'), ] }),
+    ]
+  }),
+  spacer(160),
+  p('Le filtre Comparaison N-1, lorsqu\'activé, affiche les valeurs N-1 en superposition sur chaque KPI (valeur brute + delta % en couleur : vert si amélioration, rouge si dégradation, gris si stable).'),
+  spacer(),
+  h2('4.1 Onglet 1 — Vue globale', COLORS.dark),
+  p('Objectif : Synthèse de l\'ensemble du dispositif. Vue d\'entrée par défaut du dashboard.'),
+  spacer(80),
+  h3('KPI cards (7 indicateurs)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 1800, 2200, 2760],
+    rows: [
+      new TableRow({ children: [headerCell('Libellé KPI', COLORS.dark, 'FFFFFF', 2600), headerCell('Variable', COLORS.dark, 'FFFFFF', 1800), headerCell('Calcul', COLORS.dark, 'FFFFFF', 2200), headerCell('Badge source', COLORS.dark, 'FFFFFF', 2760)] }),
+      new TableRow({ children: [cell('Satisfaction globale du séjour'), cell('calc_score_satisfaction_sejour'), cell('Moyenne, arrondie au dixième'), cell('🔵 À chaud')] }),
+      new TableRow({ children: [cell('% Primo-partants'), cell('calc_primo_partant'), cell('% de OUI sur total répondants'), cell('🔵 À chaud')] }),
+      new TableRow({ children: [cell('% Relations familiales améliorées'), cell('calc_relations_ameliorees'), cell('% de OUI sur total répondants'), cell('🔵 À chaud')] }),
+      new TableRow({ children: [cell('% Sans difficulté majeure'), cell('calc_aucune_difficulte'), cell('% de OUI sur total répondants'), cell('🔵 À chaud')] }),
+      new TableRow({ children: [cell('Satisfaction associations'), cell('src_asso_satisfaction_globale'), cell('Moyenne /5, convertie /10'), cell('🟠 Associations')] }),
+      new TableRow({ children: [cell('Envie nouvelles expériences à 6 mois'), cell('src_6m_envie_nouvelles_exp'), cell('% "oui beaucoup plus" + "oui un peu plus"'), cell('🟢 6 mois')] }),
+      new TableRow({ children: [cell('% Associations souhaitant poursuivre'), cell('src_asso_intention_poursuite'), cell('% "oui" sur total répondants asso'), cell('🟠 Associations')] }),
+    ]
+  }),
+  spacer(160),
+  h3('Graphiques'),
+  bullet('Distribution des notes séjour (1–10) : histogramme barre, source calc_score_satisfaction_sejour'),
+  bullet('Satisfaction du lieu de vacances — 3 composantes : graphe horizontal en barres groupées (logement, résidence, destination), source calc_score_lieu + composantes détaillées'),
+  bullet('Motivations au départ — multi-choix : barres horizontales triées par fréquence décroissante, source src_chaud_motivations'),
+  bullet('Score d\'impact global — distribution : barres verticales 0–5, source calc_score_impact_global'),
+  spacer(),
+  h2('4.2 Onglet 2 — Activité dispositif', COLORS.dark),
+  p('Objectif : Suivi opérationnel des séjours, hébergeurs, associations. Données issues principalement de SDL_activite.'),
+  spacer(80),
+  h3('KPI cards'),
+  bullet('Nombre de familles parties (SDL_activite)'),
+  bullet('Nombre d\'hébergeurs partenaires (SDL_activite)'),
+  bullet('Nombre d\'associations mobilisées (SDL_activite — dont nouvelles en sous-titre)'),
+  bullet('Types de séjours proposés (SDL_activite)'),
+  p('⚠ Si SDL_activite n\'est pas encore disponible, afficher l\'état "Données à venir – T3 2025" (pas de tiret, pas de zéro).'),
+  spacer(100),
+  h3('Graphiques'),
+  bullet('Évolution du nombre de partants par année : courbe temporelle'),
+  bullet('Délai de confirmation (jours avant départ) : distribution en boîte ou histogramme'),
+  bullet('Répartition types de séjours : donut'),
+  bullet('Utilisation dons & nuits hébergeurs : barres empilées'),
+  bullet('Nouvelles associations par année : courbe ou barres'),
+  spacer(),
+  h2('4.3 Onglet 3 — Profil & freins', COLORS.dark),
+  p('Objectif : Comprendre qui sont les bénéficiaires. Segment Familles / Groupes / Tous obligatoire. Affiche les données à chaud (bleu) et 6 mois (vert) avec différenciation visuelle claire.'),
+  spacer(80),
+  h3('Bloc répondants'),
+  bullet('Nombre de répondants questionnaire à chaud (familles)'),
+  bullet('Nombre de répondants questionnaire à chaud (groupes)'),
+  bullet('Nombre de répondants questionnaire 6 mois'),
+  bullet('Taux de réponse 6 mois (= nb réponses 6m / nb réponses chaud × 100)'),
+  spacer(80),
+  h3('Graphiques profil'),
+  bullet('Répartition CSP (calc_csp_regroupee) : barres horizontales'),
+  bullet('Dernières vacances — fréquence (calc_nb_annees_sans_vacances) : barres verticales'),
+  bullet('Fréquence de départ avec le dispositif (nombre de séjours JPTPP) : barres'),
+  bullet('Freins au départ — comparaison à chaud vs 6 mois : barres groupées côte à côte, couleur bleue (chaud) vs verte (6 mois)'),
+  bullet('Motivations au départ — comparaison à chaud vs 6 mois : même format'),
+  spacer(),
+  h2('4.4 Onglet 4 — Séjour & satisfaction (à chaud)', COLORS.dark),
+  p('Objectif : Analyse détaillée de l\'expérience de séjour. Segment Familles / Groupes / Tous obligatoire. Les questionnaires famille et groupe ne sont pas identiques — les questions spécifiques à chaque segment doivent être masquées automatiquement quand le segment correspondant n\'est pas sélectionné.'),
+  spacer(80),
+  h3('BLOC A — Satisfaction séjour (à distinguer visuellement du bloc B)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [3200, 2400, 3760],
+    rows: [
+      new TableRow({ children: [headerCell('Indicateur', COLORS.ocean, 'FFFFFF', 3200), headerCell('Variable NOSDL', COLORS.ocean, 'FFFFFF', 2400), headerCell('Remarque', COLORS.ocean, 'FFFFFF', 3760)] }),
+      new TableRow({ children: [cell('Satisfaction globale du séjour (note /10)'), cell('calc_score_satisfaction_sejour'), cell('KPI prominent en haut du bloc — couleur bleue', { small: true })] }),
+      new TableRow({ children: [cell('Distribution notes 1–10 (histogram)'), cell('calc_score_satisfaction_sejour'), cell('Histogramme barre — familles vs groupes superposés', { small: true })] }),
+      new TableRow({ children: [cell('[Groupes uniquement] Appréciation des jeunes /10'), cell('src_chaud_g_appreciation_jeunes'), cell('Visible uniquement si segment = Groupes', { small: true })] }),
+    ]
+  }),
+  spacer(100),
+  h3('BLOC B — Satisfaction lieu de vacances (moyenne de 3 composantes)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [3200, 2400, 3760],
+    rows: [
+      new TableRow({ children: [headerCell('Indicateur', COLORS.forest, 'FFFFFF', 3200), headerCell('Variable NOSDL', COLORS.forest, 'FFFFFF', 2400), headerCell('Remarque', COLORS.forest, 'FFFFFF', 3760)] }),
+      new TableRow({ children: [cell('Score lieu global (moyenne des 3)'), cell('calc_score_lieu'), cell('KPI prominent — couleur verte — distinct du score séjour', { small: true })] }),
+      new TableRow({ children: [cell('Logement'), cell('src_chaud_sat_logement'), cell('Composante 1/3 — échelle 1–4', { small: true })] }),
+      new TableRow({ children: [cell('Résidence / Camping'), cell('src_chaud_sat_residence'), cell('Composante 2/3', { small: true })] }),
+      new TableRow({ children: [cell('Ville / Station (destination)'), cell('src_chaud_sat_destination'), cell('Composante 3/3', { small: true })] }),
+    ]
+  }),
+  spacer(100),
+  h3('Autres blocs onglet 4'),
+  bullet('Difficultés rencontrées : barres horizontales multi-choix (transport, financier, adaptation, décalage social, éloignement, aucune)'),
+  bullet('Niveau de préparation : KPI + graphe barres'),
+  bullet('Besoins de préparation non couverts : barres horizontales multi-choix'),
+  bullet('Bénéfices individuels (bien-être) : repos, énergie, découverte, confiance, réduction stress — barres ou radar'),
+  bullet('Relations sociales & familiales : nouvelles rencontres (% OUI), amélioration relations familiales (échelle /3)'),
+  bullet('[Familles uniquement] Activités nouvelles des enfants, moments préférés (verbatim)'),
+  bullet('[Groupes uniquement] Travail sur l\'autonomie/budget/dépassement de soi avec les jeunes — question ouverte en verbatim'),
+  spacer(),
+  h2('4.5 Onglet 5 — Impact à 6 mois', COLORS.dark),
+  p('Objectif : Mesurer les effets durables. Comparaison à chaud vs 6 mois obligatoire sur chaque indicateur partagé. Segment Familles / Groupes / Tous obligatoire.'),
+  spacer(80),
+  h3('Bloc évolution des impacts'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [3000, 2400, 1500, 2460],
+    rows: [
+      new TableRow({ children: [headerCell('Dimension', COLORS.forest, 'FFFFFF', 3000), headerCell('Variable 6 mois', COLORS.forest, 'FFFFFF', 2400), headerCell('Échelle', COLORS.forest, 'FFFFFF', 1500), headerCell('Comparaison chaud', COLORS.forest, 'FFFFFF', 2460)] }),
+      new TableRow({ children: [cell('Relations familiales'), cell('src_6m_relations_familiales'), cell('0–2'), cell('calc_relations_ameliorees')] }),
+      new TableRow({ children: [cell('Autonomie des enfants'), cell('src_6m_autonomie_enfants'), cell('0–2'), cell('—')] }),
+      new TableRow({ children: [cell('Confiance en soi'), cell('src_6m_confiance'), cell('0–2'), cell('src_chaud_confiance')] }),
+      new TableRow({ children: [cell('Situation scolaire / éducation'), cell('src_6m_scolaire'), cell('0–2'), cell('—')] }),
+      new TableRow({ children: [cell('[Groupes] Relations jeunes entre eux'), cell('src_6m_g_relations_jeunes'), cell('0–3'), cell('—')] }),
+      new TableRow({ children: [cell('[Groupes] Relations jeunes/encadrants'), cell('src_6m_g_relations_encadrants'), cell('0–3'), cell('—')] }),
+    ]
+  }),
+  spacer(100),
+  h3('Bloc ouverture & envies nouvelles'),
+  bullet('Envie de faire de nouvelles rencontres (échelle 4 niveaux)'),
+  bullet('Envie de découvrir de nouveaux endroits'),
+  bullet('Envie d\'essayer de nouvelles activités'),
+  bullet('[Groupes] S\'investir différemment dans scolarité/projet pro'),
+  spacer(80),
+  h3('Bloc autonomie & projets'),
+  bullet('À l\'aise pour organiser un séjour (échelle 3 niveaux)'),
+  bullet('À l\'aise pour anticiper les dépenses'),
+  bullet('À l\'aise pour se déplacer / transports'),
+  bullet('Sentiment de pouvoir repartir en vacances (% OUI)'),
+  bullet('Nouveaux projets depuis le séjour : barres multi-choix + verbatim "quels projets ?"'),
+  spacer(),
+  h2('4.6 Onglet 6 — Impact associations', COLORS.dark),
+  p('Objectif : Mesurer l\'impact du dispositif côté structures partenaires. Source exclusive : SDL_asso.'),
+  spacer(80),
+  h3('Bloc répondants associations'),
+  bullet('Nombre de structures répondantes (absolu)'),
+  bullet('% sur total associations mobilisées (si SDL_activite disponible)'),
+  bullet('% de structures ayant répondu l\'année précédente (taux de fidélité)'),
+  bullet('Répartition par type de structure (association / CCAS / autre)'),
+  bullet('Répartition géographique (zone urbaine / périurbaine / rurale)'),
+  spacer(80),
+  h3('Graphiques associations'),
+  bullet('Satisfaction globale dispositif /5 : KPI + distribution'),
+  bullet('% souhaitant poursuivre le partenariat'),
+  bullet('Forces du dispositif : barres multi-choix triées'),
+  bullet('Difficultés opérationnelles : barres multi-choix'),
+  bullet('Type d\'accompagnement mis en place : barres'),
+  bullet('Impacts observés sur les bénéficiaires (6 dimensions) : radar ou barres groupées'),
+  bullet('Sentiment global associations : donut 3 catégories'),
+  spacer(),
+  h2('4.7 Onglet 7 — Analyses croisées', COLORS.dark),
+  p('Objectif : Permettre à l\'utilisateur de construire dynamiquement des croisements de variables. Fonctionnalité avancée — le développeur doit proposer l\'implémentation la plus adaptée dans Metabase (questions filtrées, dashboards dynamiques, ou lien vers une question Metabase avec paramètres).'),
+  spacer(80),
+  h3('Moteur de croisement'),
+  bullet('L\'utilisateur sélectionne Variable 1 (axe X) dans une liste déroulante'),
+  bullet('L\'utilisateur sélectionne Variable 2 (axe Y / segmentation) dans une deuxième liste'),
+  bullet('Le système affiche : tableau croisé dynamique + heatmap de corrélation + indicateur de force du lien (fort / modéré / faible)'),
+  spacer(80),
+  h3('Croisements pré-configurés (minimum à livrer)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 2600, 4160],
+    rows: [
+      new TableRow({ children: [headerCell('Variable 1', COLORS.plum, 'FFFFFF', 2600), headerCell('Variable 2', COLORS.plum, 'FFFFFF', 2600), headerCell('Hypothèse à vérifier', COLORS.plum, 'FFFFFF', 4160)] }),
+      new TableRow({ children: [cell('calc_primo_partant'), cell('calc_score_satisfaction_sejour'), cell('Les primo-partants apprécient-ils plus le séjour ?', { small: true })] }),
+      new TableRow({ children: [cell('calc_csp_regroupee'), cell('calc_score_impact_global'), cell('L\'impact varie-t-il selon le profil socio-éco ?', { small: true })] }),
+      new TableRow({ children: [cell('Freins au départ'), cell('calc_score_satisfaction_sejour'), cell('Les freins initiaux influencent-ils la satisfaction ?', { small: true })] }),
+      new TableRow({ children: [cell('Préparation perçue'), cell('Difficultés rencontrées'), cell('Mieux préparé = moins de difficultés ?', { small: true })] }),
+      new TableRow({ children: [cell('Motivation principale'), cell('Relations familiales améliorées'), cell('Concordance motivation / impact familial', { small: true })] }),
+      new TableRow({ children: [cell('calc_nb_annees_sans_vacances'), cell('calc_score_satisfaction_sejour'), cell('Les premières vacances ont-elles plus d\'impact ?', { small: true })] }),
+      new TableRow({ children: [cell('Type accompagnement asso'), cell('calc_score_impact_global'), cell('L\'accompagnement amont améliore-t-il l\'impact ?', { small: true })] }),
+    ]
+  }),
+  spacer(),
+  h2('4.8 Onglet 8 — Verbatims & analyse sémantique', COLORS.dark),
+  p('Objectif : Valoriser les retours qualitatifs. Deux sous-parties : mur de verbatims bruts + analyse sémantique enrichie par IA (optionnel V1).'),
+  spacer(80),
+  h3('Verbatims bruts'),
+  bullet('Tableau des réponses libres filtrables par source (chaud famille / chaud groupe / 6 mois / associations), année, saison'),
+  bullet('Colonne "extrait clé" (calc_extrait_cle) mis en avant visuellement'),
+  bullet('Système de notation 3 étoiles (si fonctionnalité disponible dans Metabase, sinon colonne calc_note_verbatim à renseigner manuellement)'),
+  spacer(80),
+  h3('Analyse sémantique (optionnel V1 — chiffrer séparément)'),
+  bullet('Radar chart moyen confiance / estime / autonomie / lien familial / découverte (variables calc_score_*)'),
+  bullet('Nuage de mots des champs lexicaux dominants'),
+  bullet('Thématiques dominantes par période'),
+];
+
+// ─── SECTION 5 — ENRICHISSEMENT IA ──────────────────────────────────────────
+const s5 = [
+  pageBreak(),
+  h1('5. Enrichissement IA des verbatims (optionnel V1)'),
+  h2('5.1 Principe'),
+  p('Un script Google Apps Script lit chaque verbatim dans la couche NOSDL, l\'envoie à une API LLM (Claude Sonnet ou OpenAI GPT-4o-mini, au choix du développeur selon rapport qualité/coût), et écrit les résultats dans des colonnes calculées calc_*. Ces colonnes alimentent l\'onglet Verbatims du dashboard Metabase comme des indicateurs ordinaires.'),
+  p('Coût estimé : < 0,001 € par verbatim. Pour 500 réponses avec 3 questions ouvertes chacune = 1 500 appels ≈ 1–2 € par année. Le script ne s\'exécute que sur les nouvelles lignes (delta depuis la dernière exécution).'),
+  spacer(160),
+  h2('5.2 Colonnes NOSDL produites par le script IA'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 1200, 2000, 3560],
+    rows: [
+      new TableRow({ children: [headerCell('Colonne NOSDL', COLORS.plum, 'FFFFFF', 2600), headerCell('Type', COLORS.plum, 'FFFFFF', 1200), headerCell('Valeurs', COLORS.plum, 'FFFFFF', 2000), headerCell('Description', COLORS.plum, 'FFFFFF', 3560)] }),
+      new TableRow({ children: [cell('calc_score_confiance'), cell('Entier'), cell('0 – 3'), cell('Mentions de confiance en soi, prise d\'initiative, fierté', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_estime'), cell('Entier'), cell('0 – 3'), cell('Estime de soi, regard positif sur soi ou sa famille', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_autonomie'), cell('Entier'), cell('0 – 3'), cell('Autonomie, capacité à faire seul, indépendance', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_lien_familial'), cell('Entier'), cell('0 – 3'), cell('Relations familiales, cohésion, temps partagé', { small: true })] }),
+      new TableRow({ children: [cell('calc_score_decouverte'), cell('Entier'), cell('0 – 3'), cell('Ouverture, découverte, nouvelles expériences', { small: true })] }),
+      new TableRow({ children: [cell('calc_sentiment_dominant'), cell('Texte'), cell('Mot unique'), cell('Émotion principale exprimée (ex : joie, soulagement, fierté)', { small: true })] }),
+      new TableRow({ children: [cell('calc_extrait_cle'), cell('Texte'), cell('Max 15 mots'), cell('Phrase la plus significative du verbatim', { small: true })] }),
+      new TableRow({ children: [cell('calc_verbatim_traite'), cell('Booléen'), cell('OUI / NON'), cell('Indique si le script IA a déjà traité cette ligne (évite les re-traitements)', { small: true })] }),
+    ]
+  }),
+  spacer(160),
+  h2('5.3 Prompt de référence'),
+  p('Le prompt suivant est fourni à titre indicatif. Le développeur l\'adaptera selon le modèle retenu :'),
+  spacer(80),
+  new Paragraph({
+    spacing: { after: 160 },
+    indent: { left: 720 },
+    border: { left: { style: BorderStyle.SINGLE, size: 8, color: COLORS.plum } },
+    children: [new TextRun({
+      text: 'Voici le témoignage d\'une famille après un séjour de vacances solidaires. Analyse ce texte et retourne uniquement un objet JSON avec les champs : confiance (0 à 3), estime_de_soi (0 à 3), autonomie (0 à 3), lien_familial (0 à 3), decouverte (0 à 3), sentiment_dominant (un mot en français), extrait_cle (la phrase la plus significative, max 15 mots). Ne retourne rien d\'autre que le JSON. Texte : [VERBATIM]',
+      size: 18, font: 'Courier New', color: COLORS.dark, italics: true
+    })]
+  }),
+  spacer(80),
+  p('Le script doit gérer les erreurs d\'API (retry avec backoff exponentiel, max 3 tentatives), les verbatims vides (ne pas envoyer à l\'API, laisser les colonnes à vide), et loguer les erreurs dans un onglet dédié SDL_ia_errors.'),
+];
+
+// ─── SECTION 6 — LIVRABLES ───────────────────────────────────────────────────
+const s6 = [
+  pageBreak(),
+  h1('6. Livrables attendus'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 1600, 2400, 2760],
+    rows: [
+      new TableRow({ children: [headerCell('Livrable', COLORS.dark, 'FFFFFF', 2600), headerCell('Format', COLORS.dark, 'FFFFFF', 1600), headerCell('Critère d\'acceptation', COLORS.dark, 'FFFFFF', 2400), headerCell('Phase', COLORS.dark, 'FFFFFF', 2760)] }),
+      new TableRow({ children: [
+        cell('Google Sheets structuré (SDL + NOSDL)'),
+        cell('Google Sheets'),
+        cell('Toutes variables documentées, 0 erreur #ERREUR dans NOSDL, accès partagé avec l\'équipe JPTPP', { small: true }),
+        cell('Phase 1', { fill: COLORS.lightBlue }),
+      ]}),
+      new TableRow({ children: [
+        cell('Documentation NOSDL'),
+        cell('PDF ou feuille Sheets'),
+        cell('1 ligne par variable — colonnes : nom, source, col., formule, valeurs, commentaire', { small: true }),
+        cell('Phase 1', { fill: COLORS.lightBlue }),
+      ]}),
+      new TableRow({ children: [
+        cell('Metabase déployé, URL accessible'),
+        cell('URL publique'),
+        cell('Accessible sans VPN, chargement < 5 s, HTTPS, pas d\'erreur de connexion Sheets', { small: true }),
+        cell('Phase 1', { fill: COLORS.lightBlue }),
+      ]}),
+      new TableRow({ children: [
+        cell('Dashboard 8 onglets conforme maquette'),
+        cell('Metabase'),
+        cell('Concordance visuelle avec la maquette HTML, tous filtres fonctionnels, données fictives remplacées par vraies données', { small: true }),
+        cell('Phase 2', { fill: COLORS.lightGreen }),
+      ]}),
+      new TableRow({ children: [
+        cell('Comparaison N-1 fonctionnelle'),
+        cell('Metabase'),
+        cell('Delta % visible sur chaque KPI quand filtre activé', { small: true }),
+        cell('Phase 2', { fill: COLORS.lightGreen }),
+      ]}),
+      new TableRow({ children: [
+        cell('Segment Familles / Groupes fonctionnel'),
+        cell('Metabase'),
+        cell('Questions spécifiques groupes masquées hors segment Groupes et vice-versa', { small: true }),
+        cell('Phase 2', { fill: COLORS.lightGreen }),
+      ]}),
+      new TableRow({ children: [
+        cell('Documentation utilisateur'),
+        cell('PDF max 10p'),
+        cell('Guide pas-à-pas : modifier un graphe, ajouter un indicateur, changer un filtre dans Metabase', { small: true }),
+        cell('Phase 3', { fill: COLORS.lightAmber }),
+      ]}),
+      new TableRow({ children: [
+        cell('Session de passation (1h visio)'),
+        cell('Visio enregistrée'),
+        cell('L\'équipe peut modifier un graphe seule à l\'issue de la session. Enregistrement transmis.', { small: true }),
+        cell('Phase 3', { fill: COLORS.lightAmber }),
+      ]}),
+      new TableRow({ children: [
+        cell('Script IA verbatims (optionnel)'),
+        cell('Google Apps Script'),
+        cell('Script testé sur 20 verbatims réels, documentation du prompt, gestion des erreurs API', { small: true }),
+        cell('Phase 4 (optionnel)', { fill: COLORS.lightPlum }),
+      ]}),
+    ]
+  }),
+];
+
+// ─── SECTION 7 — ESTIMATION ──────────────────────────────────────────────────
+const s7 = [
+  pageBreak(),
+  h1('7. Estimation de charge'),
+  p('L\'estimation est à produire par le développeur dans son offre. Le tableau ci-dessous donne la structure attendue. Chiffrer en jours/homme avec les hypothèses retenues.'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [1400, 2400, 3800, 960, 800],
+    rows: [
+      new TableRow({ children: [
+        headerCell('Phase', COLORS.dark, 'FFFFFF', 1400),
+        headerCell('Intitulé', COLORS.dark, 'FFFFFF', 2400),
+        headerCell('Contenu détaillé', COLORS.dark, 'FFFFFF', 3800),
+        headerCell('J/H min', COLORS.dark, 'FFFFFF', 960),
+        headerCell('J/H max', COLORS.dark, 'FFFFFF', 800),
+      ]}),
+      new TableRow({ children: [
+        cell('Phase 1', { fill: COLORS.lightBlue, bold: true }),
+        cell('Plomberie data'),
+        cell('Structuration Sheets (SDL/NOSDL), formules, documentation variables, déploiement Metabase, connexion Sheets ↔ Metabase', { small: true }),
+        cell('', { fill: COLORS.lightGray }), cell('', { fill: COLORS.lightGray }),
+      ]}),
+      new TableRow({ children: [
+        cell('Phase 2', { fill: COLORS.lightGreen, bold: true }),
+        cell('Dashboard'),
+        cell('Construction 8 onglets, KPI, graphiques, filtres, comparaison N-1, segment familles/groupes', { small: true }),
+        cell('', { fill: COLORS.lightGray }), cell('', { fill: COLORS.lightGray }),
+      ]}),
+      new TableRow({ children: [
+        cell('Phase 3', { fill: COLORS.lightAmber, bold: true }),
+        cell('Passation'),
+        cell('Documentation utilisateur (PDF), session de formation équipe (1h visio)', { small: true }),
+        cell('', { fill: COLORS.lightGray }), cell('', { fill: COLORS.lightGray }),
+      ]}),
+      new TableRow({ children: [
+        cell('Phase 4', { fill: COLORS.lightPlum, bold: true }),
+        cell('IA verbatims (optionnel)'),
+        cell('Script Apps Script, intégration API LLM, colonnes NOSDL, onglet Metabase verbatims enrichis', { small: true }),
+        cell('', { fill: COLORS.lightGray }), cell('', { fill: COLORS.lightGray }),
+      ]}),
+      new TableRow({ children: [
+        cell('TOTAL', { bold: true }),
+        cell('Phases 1+2+3', { bold: true }),
+        cell(''),
+        cell('', { fill: COLORS.midGray }), cell('', { fill: COLORS.midGray }),
+      ]}),
+    ]
+  }),
+  spacer(160),
+  p('Merci d\'indiquer également une estimation pour les mises à jour annuelles (hypothèse : structure des Forms inchangée, ajout d\'une nouvelle saison de données).'),
+];
+
+// ─── SECTION 8 — CONTRAINTES ─────────────────────────────────────────────────
+const s8 = [
+  pageBreak(),
+  h1('8. Contraintes & règles de gestion'),
+  h2('8.1 Stabilité des Forms Google'),
+  p('La couche NOSDL est indexée sur le nom ET la position des colonnes des Forms. Toute modification d\'un Form (renommage de question, suppression, réorganisation) casse les formules NOSDL. Le freelance doit documenter explicitement cette dépendance dans la documentation NOSDL.'),
+  spacer(80),
+  p('Consigne à l\'équipe JPTPP (à inclure dans la documentation livrée) :'),
+  bullet('Ne jamais supprimer une colonne dans un Form existant.'),
+  bullet('Si une question évolue : ajouter une nouvelle colonne, laisser l\'ancienne en place.'),
+  bullet('Si une question est renommée : prévenir le développeur avant toute modification.'),
+  bullet('Toute modification de Form déclenche un ticket de mise à jour NOSDL (estimé 0,5 jour).'),
+  spacer(),
+  h2('8.2 Rapprochement chaud / 6 mois — cas limites'),
+  bullet('Email absent (répondant n\'a pas fourni d\'email) : ligne conservée dans NOSDL avec calc_a_repondu_6mois = NON et colonnes src_6m_ à vide.'),
+  bullet('Email dupliqué dans SDL_chaud : colonne calc_doublon = OUI, conserver la ligne la plus récente, ignorer les précédentes.'),
+  bullet('Email présent dans SDL_6mois sans correspondance dans SDL_chaud : créer une ligne NOSDL avec les colonnes src_chaud_ à vide — ces cas doivent apparaître dans un rapport d\'anomalies.'),
+  bullet('Pour les groupes : rapprochement sur (email encadrant + destination + année).'),
+  spacer(),
+  h2('8.3 Données manquantes — affichage'),
+  p('Les KPI sans données disponibles (indicateurs d\'activité non encore collectés, saisons futures) doivent afficher un état explicite dans Metabase. Ne jamais afficher un tiret, un zéro ou une valeur nulle sans contexte.'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2600, 3200, 3560],
+    rows: [
+      new TableRow({ children: [headerCell('Situation', COLORS.dark, 'FFFFFF', 2600), headerCell('Affichage attendu', COLORS.dark, 'FFFFFF', 3200), headerCell('Exemple', COLORS.dark, 'FFFFFF', 3560)] }),
+      new TableRow({ children: [cell('Données activité non intégrées'), cell('"Données à venir – T3 2025"'), cell('SDL_activite non encore disponible', { small: true })] }),
+      new TableRow({ children: [cell('Saison sans répondant'), cell('"Aucune réponse pour cette période"'), cell('Filtre Hiver 2025 si données inexistantes', { small: true })] }),
+      new TableRow({ children: [cell('Taux 6 mois < 5 répondants'), cell('"Données insuffisantes (n < 5)"'), cell('Éviter les % non significatifs', { small: true })] }),
+      new TableRow({ children: [cell('Variable NOSDL non calculée'), cell('Cellule vide dans Sheets → Metabase affiche N/A'), cell('Ne pas afficher 0 à la place de vide', { small: true })] }),
+    ]
+  }),
+  spacer(),
+  h2('8.4 RGPD & données personnelles'),
+  bullet('Les noms et prénoms des bénéficiaires ne doivent pas apparaître dans le dashboard Metabase (filtrer ces colonnes dans la vue Metabase).'),
+  bullet('Les adresses email servent uniquement de clé de jointure dans NOSDL — elles ne doivent pas être exposées dans le dashboard.'),
+  bullet('Les verbatims sont affichés tels quels dans l\'onglet Verbatims : vérifier avec l\'équipe JPTPP s\'ils nécessitent une anonymisation préalable.'),
+  bullet('L\'URL publique Metabase doit être protégée par un mot de passe ou limitée à un domaine (à confirmer avec l\'équipe).'),
+  spacer(),
+  h2('8.5 Performance & hébergement'),
+  bullet('Chargement de chaque onglet Metabase < 5 secondes sur connexion standard (50 Mb/s).'),
+  bullet('Disponibilité 99% hors maintenance planifiée.'),
+  bullet('Coût d\'hébergement mensuel < 30 € — préciser la solution retenue dans l\'offre.'),
+  bullet('Sauvegardes automatiques hebdomadaires de la configuration Metabase.'),
+];
+
+// ─── SECTION 9 — ANNEXES ─────────────────────────────────────────────────────
+const s9 = [
+  pageBreak(),
+  h1('9. Annexes'),
+  h2('9.1 Correspondance questions Forms → variables NOSDL'),
+  p('Le tableau suivant liste les correspondances entre les questions des 4 questionnaires (à chaud famille, à chaud groupe, 6 mois famille, 6 mois groupe) et les variables NOSDL cibles. Les questions sans correspondance directe sont marquées "verbatim uniquement".'),
+  spacer(80),
+  h3('Questionnaire à chaud — Familles (extrait)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [3800, 2800, 2760],
+    rows: [
+      new TableRow({ children: [headerCell('Question Form', COLORS.ocean, 'FFFFFF', 3800), headerCell('Variable NOSDL', COLORS.ocean, 'FFFFFF', 2800), headerCell('Transformation', COLORS.ocean, 'FFFFFF', 2760)] }),
+      new TableRow({ children: [cell('Avez-vous apprécié cette semaine de vacances ? (1–10)', { small: true }), cell('calc_score_satisfaction_sejour'), cell('Direct', { small: true })] }),
+      new TableRow({ children: [cell('Notez : logement (1–4)', { small: true }), cell('src_chaud_sat_logement'), cell('Direct', { small: true })] }),
+      new TableRow({ children: [cell('Notez : résidence / camping (1–4)', { small: true }), cell('src_chaud_sat_residence'), cell('Direct', { small: true })] }),
+      new TableRow({ children: [cell('Notez : ville / station (1–4)', { small: true }), cell('src_chaud_sat_destination'), cell('Direct', { small: true })] }),
+      new TableRow({ children: [cell('→ calc_score_lieu', { small: true, italic: true }), cell('calc_score_lieu'), cell('AVERAGE(logement, résidence, destination)', { small: true })] }),
+      new TableRow({ children: [cell('Quelle(s) difficulté(s) avez-vous rencontré ? (multi-choix)', { small: true }), cell('src_chaud_difficultes + calc_aucune_difficulte'), cell('Multi-valeur → colonnes binaires + calc boolean', { small: true })] }),
+      new TableRow({ children: [cell('À quand remontaient vos dernières vacances ?', { small: true }), cell('calc_nb_annees_sans_vacances + calc_primo_partant'), cell('Encodage numérique + boolean', { small: true })] }),
+      new TableRow({ children: [cell('Quelle est votre situation socioprofessionnelle ?', { small: true }), cell('calc_csp_regroupee'), cell('Regroupement en 5 catégories', { small: true })] }),
+      new TableRow({ children: [cell('Comment vous êtes-vous sentis ? (multi-choix)', { small: true }), cell('calc_score_impact_global + colonnes binaires', { small: true }), cell('Nombre de bénéfices cochés sur 5', { small: true })] }),
+      new TableRow({ children: [cell('Relations familiales améliorées (échelle 1–3)', { small: true }), cell('calc_relations_ameliorees'), cell('OUI si ≥ 3', { small: true })] }),
+      new TableRow({ children: [cell('Un dernier petit mot ? (texte libre)', { small: true }), cell('src_chaud_verbatim + calc_extrait_cle (IA)', { small: true }), cell('Verbatim brut + enrichissement IA optionnel', { small: true })] }),
+    ]
+  }),
+  spacer(120),
+  h3('Questionnaire à chaud — Groupes (différences clés vs Familles)'),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [3800, 2800, 2760],
+    rows: [
+      new TableRow({ children: [headerCell('Question Form groupe', COLORS.ocean, 'FFFFFF', 3800), headerCell('Variable NOSDL', COLORS.ocean, 'FFFFFF', 2800), headerCell('Remarque', COLORS.ocean, 'FFFFFF', 2760)] }),
+      new TableRow({ children: [cell('Sentiment général d\'appréciation des jeunes (1–10)', { small: true }), cell('src_chaud_g_appreciation_jeunes'), cell('Absent du form famille', { small: true })] }),
+      new TableRow({ children: [cell('Votre appréciation personnelle (1–10)', { small: true }), cell('calc_score_satisfaction_sejour'), cell('Équivalent note séjour pour les groupes', { small: true })] }),
+      new TableRow({ children: [cell('Notez résidence et ville (pas de logement individuel)', { small: true }), cell('src_chaud_g_sat_residence + src_chaud_g_sat_destination'), cell('2 composantes lieu (vs 3 pour familles)', { small: true })] }),
+      new TableRow({ children: [cell('Sur quels aspects ce séjour a-t-il permis de travailler ? (ouvert)', { small: true }), cell('src_chaud_g_travail_aspects'), cell('Verbatim uniquement', { small: true })] }),
+      new TableRow({ children: [cell('Relations entre les jeunes améliorées (échelle)', { small: true }), cell('src_chaud_g_relations_jeunes'), cell('Équivalent relations familiales pour groupes', { small: true })] }),
+    ]
+  }),
+  spacer(200),
+  h2('9.2 Maquette HTML de référence'),
+  p('Le fichier dashboard_jptpp_v4.html joint à ce cahier des charges constitue la référence visuelle et fonctionnelle de la mission. Il contient :'),
+  bullet('La structure de navigation en 8 onglets (sidebar fixe)'),
+  bullet('Tous les indicateurs avec leur libellé définitif et leur code couleur source (bleu = à chaud, vert = 6 mois, ambre = associations)'),
+  bullet('Les graphiques Chart.js avec données fictives illustratives'),
+  bullet('Le moteur d\'analyses croisées de l\'onglet 7'),
+  bullet('Le système de filtres par période et de comparaison inter-années'),
+  spacer(100),
+  p('La maquette HTML n\'est pas le livrable final — c\'est la référence de conception. Le livrable final est le dashboard Metabase connecté aux vraies données. En cas de divergence entre la maquette et ce cahier des charges, ce document prime.'),
+  spacer(200),
+  h2('9.3 Convention de nommage des colonnes NOSDL'),
+  spacer(80),
+  new Table({
+    width: { size: W, type: WidthType.DXA },
+    columnWidths: [2400, 2200, 4760],
+    rows: [
+      new TableRow({ children: [headerCell('Préfixe', COLORS.dark, 'FFFFFF', 2400), headerCell('Signification', COLORS.dark, 'FFFFFF', 2200), headerCell('Exemple', COLORS.dark, 'FFFFFF', 4760)] }),
+      new TableRow({ children: [cell('src_chaud_'), cell('Question à chaud famille'), cell('src_chaud_satisfaction_sejour', { small: true })] }),
+      new TableRow({ children: [cell('src_chaud_g_'), cell('Question à chaud groupe'), cell('src_chaud_g_appreciation_jeunes', { small: true })] }),
+      new TableRow({ children: [cell('src_6m_'), cell('Question 6 mois famille'), cell('src_6m_relations_familiales', { small: true })] }),
+      new TableRow({ children: [cell('src_6m_g_'), cell('Question 6 mois groupe'), cell('src_6m_g_autonomie_jeunes', { small: true })] }),
+      new TableRow({ children: [cell('src_asso_'), cell('Question associations'), cell('src_asso_satisfaction_globale', { small: true })] }),
+      new TableRow({ children: [cell('src_activite_'), cell('Fichier activité Excel'), cell('src_activite_hebergeur_nom', { small: true })] }),
+      new TableRow({ children: [cell('calc_'), cell('Variable calculée (formule Sheets ou IA)'), cell('calc_primo_partant, calc_score_lieu, calc_extrait_cle', { small: true })] }),
+    ]
+  }),
+  spacer(200),
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 600 },
+    border: { top: { style: BorderStyle.SINGLE, size: 4, color: COLORS.forest } },
+    children: [new TextRun({ text: 'Fond Je Pars Tu Pars Il Part · Cahier des charges dashboard impact · Mai 2025', size: 18, font: 'Arial', color: COLORS.textGray, italics: true })]
+  }),
+];
+
+// ─── BUILD DOC ────────────────────────────────────────────────────────────────
+const doc = new Document({
+  numbering: {
+    config: [
+      {
+        reference: 'bullets',
+        levels: [{
+          level: 0, format: LevelFormat.BULLET, text: '•',
+          alignment: AlignmentType.LEFT,
+          style: { paragraph: { indent: { left: 560, hanging: 280 } } }
+        }, {
+          level: 1, format: LevelFormat.BULLET, text: '◦',
+          alignment: AlignmentType.LEFT,
+          style: { paragraph: { indent: { left: 1120, hanging: 280 } } }
+        }]
+      },
+      {
+        reference: 'numbers',
+        levels: [{
+          level: 0, format: LevelFormat.DECIMAL, text: '%1.',
+          alignment: AlignmentType.LEFT,
+          style: { paragraph: { indent: { left: 560, hanging: 280 } } }
+        }]
+      }
+    ]
+  },
+  styles: {
+    default: { document: { run: { font: 'Arial', size: 22 } } },
+    paragraphStyles: [
+      { id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 32, bold: true, font: 'Arial', color: COLORS.dark },
+        paragraph: { spacing: { before: 480, after: 200 }, outlineLevel: 0 } },
+      { id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 26, bold: true, font: 'Arial' },
+        paragraph: { spacing: { before: 360, after: 160 }, outlineLevel: 1 } },
+      { id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 22, bold: true, font: 'Arial' },
+        paragraph: { spacing: { before: 240, after: 120 }, outlineLevel: 2 } },
+    ]
+  },
+  sections: [{
+    properties: {
+      page: {
+        size: { width: 12240, height: 15840 },
+        margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }
+      }
+    },
+    headers: {
+      default: new Header({
+        children: [new Paragraph({
+          border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.forest } },
+          children: [
+            new TextRun({ text: 'JPTPP — Cahier des charges technique dashboard impact', size: 18, font: 'Arial', color: COLORS.textGray }),
+            new TextRun({ text: '     Mai 2025', size: 18, font: 'Arial', color: COLORS.textGray }),
+          ]
+        })]
+      })
+    },
+    children: [
+      ...coverChildren,
+      ...s1, ...s2, ...s3, ...s4, ...s5, ...s6, ...s7, ...s8, ...s9
+    ]
+  }]
+});
+
+Packer.toBuffer(doc).then(buf => {
+  fs.writeFileSync('/mnt/user-data/outputs/CDC_JPTPP_dashboard_v1.docx', buf);
+  console.log('Done.');
+}).catch(e => { console.error(e); process.exit(1); });
